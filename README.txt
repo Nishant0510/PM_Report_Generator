@@ -46,12 +46,12 @@ those two values are not inserted into generated documents.
 
 Template handling
 -----------------
-template.docx remains the fixed source; the application does not modify it.
-The generator replaces mapped variable fields in a fresh copy, keeps repeated
+template.docx remains the fixed source; the app does not modify it. The
+generator replaces mapped variable fields in a fresh copy, keeps repeated
 device and record values synchronized, and can retain or remove yellow
 highlighting. The original product name, approval names, maintenance
 frequencies, blank servicing fields, and Annexure D content stay as in the
-source template unless they are explicitly mapped by the generator.
+source template unless explicitly mapped by the generator.
 
 Generated Word files are not password protected and are not an EDMS approval
 tool. Do not reuse this application for unrelated equipment without reviewing

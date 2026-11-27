@@ -110,7 +110,6 @@ OPTIONS = {
     for key, indices in CHOICES.items()
 }
 
-
 def text_nodes(paragraph):
     return paragraph.xpath("./w:r[w:rPr/w:highlight[@w:val='yellow']]/w:t", namespaces=N)
 
