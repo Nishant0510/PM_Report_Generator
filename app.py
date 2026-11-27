@@ -13,7 +13,6 @@ st.warning(
     "Generated documents require review and approval in EDMS."
 )
 
-keep_highlight = st.checkbox("Retain original yellow highlighting")
 single_tab, bulk_tab = st.tabs(["Single device", "Bulk Excel"])
 
 with single_tab:
@@ -39,7 +38,7 @@ with single_tab:
 
     if st.button("Generate Word document", type="primary"):
         try:
-            st.session_state["single"] = (filename(values), generate(values, keep_highlight))
+            st.session_state["single"] = (filename(values), generate(values))
         except Exception as error:
             st.error(str(error))
 
@@ -71,7 +70,7 @@ with bulk_tab:
 
     if uploaded and st.button("Generate ZIP", type="primary"):
         try:
-            archive, count = batch(uploaded.getvalue(), keep_highlight)
+            archive, count = batch(uploaded.getvalue())
             st.session_state["bulk"] = archive
             st.success(f"Generated {count} documents")
         except Exception as error:

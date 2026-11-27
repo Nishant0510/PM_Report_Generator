@@ -195,7 +195,7 @@ def _read_excel_rows(file_bytes):
     return result
 
 
-def generate(data, keep_highlight=False):
+def generate(data):
     values = {field: normalize_value(data.get(field, default)) for field, default in FIELDS.items()}
     missing = [field for field in REQUIRED_FIELDS if not values[field]]
     if missing:
@@ -242,9 +242,8 @@ def generate(data, keep_highlight=False):
                                     underline = E.SubElement(run_properties, Q("u"))
                                     underline.set(Q("val"), "single")
 
-                    if not keep_highlight:
-                        for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
-                            highlight.getparent().remove(highlight)
+                    for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
+                        highlight.getparent().remove(highlight)
                     raw = serialize(root)
 
                 elif item.filename in ("word/footer1.xml", "word/footer2.xml", "word/footer4.xml"):
@@ -261,9 +260,8 @@ def generate(data, keep_highlight=False):
                     for node in paragraphs[1].xpath("./w:r/w:t", namespaces=N):
                         if (node.text or "").strip() == FIELDS["Form/Template Version"]:
                             put([node], (" " if (node.text or "").startswith(" ") else "") + values["Form/Template Version"])
-                    if not keep_highlight:
-                        for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
-                            highlight.getparent().remove(highlight)
+                    for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
+                        highlight.getparent().remove(highlight)
                     raw = serialize(root)
 
                 elif item.filename == "docProps/custom.xml":
@@ -282,7 +280,7 @@ def filename(data):
     return f"PM_{safe(data['Asset number'])}_{safe(data['Record ID'])}.docx"
 
 
-def batch(file_bytes, keep_highlight=False):
+def batch(file_bytes):
     rows = _read_excel_rows(file_bytes)
     output = BytesIO()
     seen = set()
@@ -293,7 +291,7 @@ def batch(file_bytes, keep_highlight=False):
                 if name.casefold() in seen:
                     raise ValueError("Duplicate output filename")
                 seen.add(name.casefold())
-                archive.writestr(name, generate(row, keep_highlight))
+                archive.writestr(name, generate(row))
             except Exception as exc:
                 raise ValueError(f"Excel row {index}: {exc}") from exc
     return output.getvalue(), len(seen)

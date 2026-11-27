@@ -48,8 +48,8 @@ Template handling
 -----------------
 template.docx remains the fixed source; the app does not modify it. The
 generator replaces mapped variable fields in a fresh copy, keeps repeated
-device and record values synchronized, and can retain or remove yellow
-highlighting. The original product name, approval names, maintenance
+device and record values synchronized, and removes yellow highlighting from
+generated reports. The original product name, approval names, maintenance
 frequencies, blank servicing fields, and Annexure D content stay as in the
 source template unless explicitly mapped by the generator.
 
