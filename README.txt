@@ -44,14 +44,19 @@ Reference Service Manual Details: and Activity Performed: are included as exact
 input columns, but the current Word template has no matching labeled fields, so
 those two values are not inserted into generated documents.
 
+Generated Word filenames follow this pattern:
+ER<Record ID>_V<Record Version>_<Asset number>_PM Report_<Device Model>.docx
+For example: ER2258332_V00_SRC-PN-D0022_PM Report_Trilogy EV300.docx.
+
 Template handling
 -----------------
-template.docx remains the fixed source; the app does not modify it. The
-generator replaces mapped variable fields in a fresh copy, keeps repeated
-device and record values synchronized, and removes yellow highlighting from
-generated reports. The original product name, approval names, maintenance
-frequencies, blank servicing fields, and Annexure D content stay as in the
-source template unless explicitly mapped by the generator.
+template.docx is the fixed source and includes prefilled customer information
+for Philips GBS LLP Pune. During generation, the generator fills a fresh copy
+with variable fields, synchronizes repeated device and record values, and
+removes yellow highlighting from generated reports. The original product name,
+approval names, maintenance frequencies, blank servicing fields, and Annexure D
+content stay as in the source template unless explicitly mapped by the
+generator.
 
 Generated Word files are not password protected and are not an EDMS approval
 tool. Do not reuse this application for unrelated equipment without reviewing

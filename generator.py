@@ -276,8 +276,17 @@ def generate(data):
 
 
 def filename(data):
-    safe = lambda value: re.sub(r"[^A-Za-z0-9_.-]+", "_", str(value)).strip(".")[:80]
-    return f"PM_{safe(data['Asset number'])}_{safe(data['Record ID'])}.docx"
+    def safe(value):
+        value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(value))
+        return re.sub(r"\s+", " ", value).strip(" .")
+
+    name = (
+        f"ER{safe(data['Record ID'])}_V{safe(data['Record Version'])}_"
+        f"{safe(data['Asset number'])}_PM Report_{safe(data['Device Model'])}"
+    )
+    if len(name) > 240:
+        raise ValueError("Generated filename is too long; shorten the record, asset, or model value")
+    return name + ".docx"
 
 
 def batch(file_bytes):
