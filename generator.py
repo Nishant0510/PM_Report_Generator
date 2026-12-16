@@ -190,6 +190,18 @@ def _paragraph_after_heading(root, heading, label):
     raise ValueError("Updated Word template is missing " + label + " under " + heading)
 
 
+def _paragraph_with_label(root, label):
+    target = _normalized_text(label)
+    matches = []
+    for paragraph in root.xpath("//w:p", namespaces=N):
+        text = "".join(paragraph.xpath(".//w:t/text()", namespaces=N))
+        if _normalized_text(text).startswith(target):
+            matches.append(paragraph)
+    if len(matches) != 1:
+        raise ValueError("Updated Word template must contain one " + label + " field")
+    return matches[0]
+
+
 def _cell(row, index, field):
     cells = row.xpath("./w:tc", namespaces=N)
     if index >= len(cells):
@@ -442,6 +454,11 @@ def generate(data):
                         _write_cell(target_cell, values[field])
                         if field == "Date of Service":
                             _set_text_font(target_cell)
+
+                    for field in ("Reference Service Manual Details:", "Activity Performed:"):
+                        paragraph = _paragraph_with_label(root, field)
+                        value = values[field]
+                        _replace_after(paragraph, field, (" " + value) if value else "")
 
                     for table in (checkout_table, component_form_table):
                         date_row = _row_with_label(table, "Date")

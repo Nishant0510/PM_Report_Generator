@@ -1,10 +1,11 @@
-PM Registration Generator (local Python application)
+Preventive Maintenance Report Generator Tool (local Python application)
 
 1. Open a terminal in this folder.
 2. Run: python -m pip install -r requirements.txt
 3. Run: python -m streamlit run app.py --server.address 127.0.0.1
 4. Enter device details in Single device, or use Bulk Excel.
 5. Download the generated DOCX or ZIP. Review in Microsoft Word before EDMS submission.
+6. Use the How to use tab for field requirements, output details, and troubleshooting.
 
 Bulk Excel
 ----------
@@ -38,12 +39,12 @@ Reason for component replacement
 Attachment Remark:
 
 Enter identifiers and versions as text in Excel when leading zeros matter.
-Optional service fields may be left blank. Checkout results are optional and
-must only be entered when verified; the generator does not select them by default.
+Optional service fields may be left blank. Checkout results are not collected by
+the tool and remain blank in generated reports.
 Date of Service is copied to all service-date fields throughout the generated
 report, including component history and technician date lines, in 9 pt Times New Roman.
-Reference Service Manual Details: and Activity Performed: are input-only columns
-and are not inserted into generated documents.
+Reference Service Manual Details: and Activity Performed: populate their matching
+fields in Annexure A when provided.
 
 Generated Word filenames follow this pattern:
 ER<Record ID>_V<Record Version>_<Asset number>_PM Report_<Device Model>.docx
