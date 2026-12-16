@@ -526,15 +526,29 @@ def generate(data):
                         highlight.getparent().remove(highlight)
                     raw = serialize(root)
 
-                elif item.filename in ("word/footer1.xml", "word/footer2.xml", "word/footer4.xml"):
+                elif item.filename.startswith("word/footer") and item.filename.endswith(".xml"):
                     root = E.fromstring(raw)
                     paragraphs = root.xpath("//w:p", namespaces=N)
-                    _replace_between(paragraphs[0], "Record ID: ", "Record Version:", values["Record ID"])
-                    _replace_after(paragraphs[0], "Record Version: ", values["Record Version"])
-                    _replace_after(paragraphs[1], "Version: ", values["Form/Template Version"])
-                    for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
-                        highlight.getparent().remove(highlight)
-                    raw = serialize(root)
+                    if len(paragraphs) >= 2:
+                        record_footer = "".join(paragraphs[0].xpath(".//w:t/text()", namespaces=N))
+                        id_start = record_footer.find("Record ID:")
+                        version_start = record_footer.find("Record Version:", id_start + 1)
+                        if id_start >= 0 and version_start > id_start:
+                            current_id = record_footer[id_start + len("Record ID:"):version_start]
+                            if FIELDS["Record ID"] in current_id:
+                                _replace_between(
+                                    paragraphs[0], "Record ID:", "Record Version:",
+                                    " " + values["Record ID"] + " ",
+                                )
+                                _replace_after(
+                                    paragraphs[0], "Record Version:", " " + values["Record Version"]
+                                )
+                                _replace_after(
+                                    paragraphs[1], "Version:", " " + values["Form/Template Version"]
+                                )
+                                for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
+                                    highlight.getparent().remove(highlight)
+                                raw = serialize(root)
 
                 elif item.filename == "docProps/custom.xml":
                     root = E.fromstring(raw)
