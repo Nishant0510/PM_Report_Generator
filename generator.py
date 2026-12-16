@@ -45,73 +45,39 @@ FIELDS = {
 OPTIONAL_FIELDS = set(list(FIELDS)[12:])
 REQUIRED_FIELDS = set(FIELDS) - OPTIONAL_FIELDS
 
-PARAGRAPH_FIELDS = {
-    24: "Asset number",
-    25: "Equipment Description",
-    44: "Service Manual ER Number",
-    45: "Document Description",
-    55: "Manufacturer Recommended Maintenance Description 1 – 4 Year PM",
-    59: "Manufacturer Recommended Maintenance Description 2 – 8 Year PM",
-    122: "Asset number",
-    125: "Device Model",
-    126: "Device Serial no.",
-    128: "PM Registration Form ID",
-    206: "Device Model",
-    211: "Device Serial no.",
-    325: "Device Serial no.",
-    489: "Record ID",
-    490: "Record Version",
-}
-
-# Values that have clear matching blanks in the source form are written into
-# those cells. The two descriptive service fields without a corresponding
-# labeled area in the source form remain available as input columns.
-CELL_FIELDS = [
-    (7, 1, 6, "Date of Service"),
-    (8, 1, 3, "Component Replaced 1 Part Number"),
-    (8, 2, 3, "Component Replaced 2 Part Number"),
-    (8, 1, 5, "Attachment Remark:"),
-    (9, 15, 3, "Internal battery serial Number"),
-    (9, 16, 3, "Detachable battery serial Number"),
-    (9, 17, 1, "Software version:"),
-    (9, 17, 3, "Operational hours – Blower Hours"),
-    (9, 18, 1, "Hardware version:"),
-    (9, 18, 3, "Operational hours – Patient Hours"),
-    (10, 10, 0, "Reason for component replacement"),
-    (11, 3, 3, "Internal battery serial Number"),
-    (11, 4, 3, "Detachable battery serial Number"),
-    (11, 5, 1, "Software version:"),
-    (11, 5, 3, "Operational hours – Blower Hours"),
-    (11, 6, 1, "Hardware version:"),
-    (11, 6, 3, "Operational hours – Patient Hours"),
-]
-
-CHOICES = {
-    "damaged_components": (187, 188),
-    "air_inlet_filter": (190, 191),
-    "particulate_filter": (193, 194),
-    "power_on": (198, 199),
-    "circuit_calibration": (230, 231),
-    "circuit_leak": (235, 236),
-    "fio2_calibration": (240, 241, 242),
-    "disconnect_alarm": (246, 247),
-    "detachable_battery": (251, 252, 253),
-    "internal_battery": (257, 258),
-    "reset_defaults": (262, 263),
-    "date_time": (265, 266),
-    "checkout": (270, 271),
+CHOICE_LABELS = {
+    "damaged_components": "Inspected ventilator for damaged and/or missing components?",
+    "air_inlet_filter": "Inspected/install air inlet foam filter?",
+    "particulate_filter": "Inspected/install particulate filter?",
+    "power_on": "Perform setup and power-on sequence",
+    "circuit_calibration": "Perform circuit calibration test",
+    "circuit_leak": "Perform active circuit leak test",
+    "fio2_calibration": "Perform FiO2 sensor calibration test",
+    "disconnect_alarm": "Perform visual and audible alarm test",
+    "detachable_battery": "Transitions to detachable battery and displays message",
+    "internal_battery": "Transitions to internal battery and displays message",
+    "reset_defaults": "Reset to default settings?",
+    "date_time": "Correct date/time?",
+    "checkout": "Checkout procedure",
 }
 OPTIONS = {
-    key: (
-        ["YES", "NO"]
-        if key in ("damaged_components", "air_inlet_filter", "particulate_filter", "reset_defaults", "date_time")
-        else (["N/A", "PASS", "FAIL"] if len(indices) == 3 else ["PASS", "FAIL"])
-    )
-    for key, indices in CHOICES.items()
+    "damaged_components": ["YES", "NO"],
+    "air_inlet_filter": ["YES", "NO"],
+    "particulate_filter": ["YES", "NO"],
+    "power_on": ["PASS", "FAIL"],
+    "circuit_calibration": ["PASS", "FAIL"],
+    "circuit_leak": ["PASS", "FAIL"],
+    "fio2_calibration": ["N/A", "PASS", "FAIL"],
+    "disconnect_alarm": ["PASS", "FAIL"],
+    "detachable_battery": ["N/A", "PASS", "FAIL"],
+    "internal_battery": ["PASS", "FAIL"],
+    "reset_defaults": ["YES", "NO"],
+    "date_time": ["YES", "NO"],
+    "checkout": ["PASS", "FAIL"],
 }
 
 def text_nodes(paragraph):
-    return paragraph.xpath("./w:r[w:rPr/w:highlight[@w:val='yellow']]/w:t", namespaces=N)
+    return paragraph.xpath(".//w:t", namespaces=N)
 
 
 def put(nodes, value):
@@ -138,20 +104,221 @@ def normalize_value(value):
 
 
 def _write_cell(cell, value):
+    nodes = cell.xpath(".//w:t", namespaces=N)
+    if nodes:
+        put(nodes, value)
+        return
     if not value:
         return
     paragraphs = cell.xpath("./w:p", namespaces=N)
-    if not paragraphs:
-        paragraph = E.SubElement(cell, Q("p"))
-    else:
-        paragraph = paragraphs[0]
-    for child in list(paragraph):
-        if child.tag != Q("pPr"):
-            paragraph.remove(child)
+    paragraph = paragraphs[0] if paragraphs else E.SubElement(cell, Q("p"))
     run = E.SubElement(paragraph, Q("r"))
     text = E.SubElement(run, Q("t"))
     text.text = value
     text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+
+
+def _normalized_text(value):
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
+def _table_with_header(tables, *labels):
+    for table in tables:
+        rows = table.xpath("./w:tr", namespaces=N)
+        if not rows:
+            continue
+        header = " ".join(
+            "".join(cell.xpath(".//w:t/text()", namespaces=N))
+            for cell in rows[0].xpath("./w:tc", namespaces=N)
+        )
+        normalized = _normalized_text(header)
+        if all(_normalized_text(label) in normalized for label in labels):
+            return table
+    raise ValueError("Updated Word template is missing a required table header: " + ", ".join(labels))
+
+
+def _table_with_labels(tables, *labels):
+    for table in tables:
+        contents = _normalized_text(" ".join(table.xpath(".//w:t/text()", namespaces=N)))
+        if all(_normalized_text(label) in contents for label in labels):
+            return table
+    raise ValueError("Updated Word template is missing a required section: " + ", ".join(labels))
+
+
+def _row_with_label(table, label):
+    target = _normalized_text(label)
+    for row in table.xpath("./w:tr", namespaces=N):
+        for cell in row.xpath("./w:tc", namespaces=N):
+            text = "".join(cell.xpath(".//w:t/text()", namespaces=N))
+            if target == _normalized_text(text):
+                return row
+    raise ValueError("Updated Word template is missing the field: " + label)
+
+
+def _row_with_prefix(table, label):
+    target = _normalized_text(label)
+    for row in table.xpath("./w:tr", namespaces=N):
+        for cell in row.xpath("./w:tc", namespaces=N):
+            text = "".join(cell.xpath(".//w:t/text()", namespaces=N))
+            if _normalized_text(text).startswith(target):
+                return row
+    raise ValueError("Updated Word template is missing the field: " + label)
+
+
+def _row_with_first_cell(table, label):
+    target = _normalized_text(label)
+    for row in table.xpath("./w:tr", namespaces=N):
+        cells = row.xpath("./w:tc", namespaces=N)
+        if cells and _normalized_text("".join(cells[0].xpath(".//w:t/text()", namespaces=N))) == target:
+            return row
+    raise ValueError("Updated Word template is missing the row: " + label)
+
+
+def _paragraph_after_heading(root, heading, label):
+    paragraphs = root.xpath("//w:p", namespaces=N)
+    heading_text = _normalized_text(heading)
+    label_text = _normalized_text(label)
+    for index, paragraph in enumerate(paragraphs):
+        paragraph_text = "".join(paragraph.xpath(".//w:t/text()", namespaces=N))
+        if heading_text not in _normalized_text(paragraph_text):
+            continue
+        for candidate in paragraphs[index + 1:]:
+            candidate_text = "".join(candidate.xpath(".//w:t/text()", namespaces=N))
+            if _normalized_text(candidate_text).startswith(label_text):
+                return candidate
+        break
+    raise ValueError("Updated Word template is missing " + label + " under " + heading)
+
+
+def _cell(row, index, field):
+    cells = row.xpath("./w:tc", namespaces=N)
+    if index >= len(cells):
+        raise ValueError("Updated Word template is missing the cell for " + field)
+    return cells[index]
+
+
+def _replace_text_span(nodes, start, end, value):
+    chunks = [node.text or "" for node in nodes]
+    if start == end:
+        if not value:
+            return
+        position = 0
+        candidate = None
+        for node, chunk in zip(nodes, chunks):
+            node_end = position + len(chunk)
+            if position < start <= node_end:
+                candidate = (node, start - position)
+            elif position == start and candidate is None:
+                candidate = (node, 0)
+            position = node_end
+        if candidate is None:
+            raise ValueError("Template text mapping no longer matches")
+        node, offset = candidate
+        chunk = node.text or ""
+        node.text = chunk[:offset] + value + chunk[offset:]
+        node.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+        return
+
+    position = 0
+    inserted = False
+    for node, chunk in zip(nodes, chunks):
+        node_start = position
+        node_end = position + len(chunk)
+        position = node_end
+        if node_end <= start or node_start >= end:
+            continue
+        left = chunk[:max(0, start - node_start)]
+        right = chunk[max(0, end - node_start):] if end < node_end else ""
+        if not inserted:
+            node.text = left + value + right
+            inserted = True
+        elif node_start < end < node_end:
+            node.text = chunk[end - node_start:]
+        else:
+            node.text = ""
+        node.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
+    if not inserted:
+        raise ValueError("Template text mapping no longer matches")
+
+
+def _replace_between(paragraph, before, after, value):
+    nodes = paragraph.xpath(".//w:t", namespaces=N)
+    full_text = "".join(node.text or "" for node in nodes)
+    start_marker = full_text.find(before)
+    if start_marker < 0:
+        raise ValueError("Template footer mapping is missing: " + before)
+    start = start_marker + len(before)
+    end = full_text.find(after, start)
+    if end < 0:
+        raise ValueError("Template footer mapping is missing: " + after)
+    _replace_text_span(nodes, start, end, value)
+
+
+def _replace_after(paragraph, marker, value):
+    nodes = paragraph.xpath(".//w:t", namespaces=N)
+    full_text = "".join(node.text or "" for node in nodes)
+    start_marker = full_text.find(marker)
+    if start_marker < 0:
+        raise ValueError("Template footer mapping is missing: " + marker)
+    _replace_text_span(nodes, start_marker + len(marker), len(full_text), value)
+
+
+def _replace_cell_after(cell, marker, value):
+    nodes = cell.xpath(".//w:t", namespaces=N)
+    full_text = "".join(node.text or "" for node in nodes)
+    start_marker = full_text.find(marker)
+    if start_marker < 0:
+        raise ValueError("Updated Word template is missing the field label: " + marker)
+    _replace_text_span(nodes, start_marker + len(marker), len(full_text), value)
+
+
+def _ensure_rpr_property(run_properties, name):
+    prop = run_properties.find(Q(name))
+    if prop is not None:
+        return prop
+    prop = E.Element(Q(name))
+    order = [
+        "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike",
+        "dstrike", "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid",
+        "vanish", "webHidden", "color", "spacing", "w", "kern", "position", "sz", "szCs",
+        "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs",
+        "em", "lang", "eastAsianLayout", "specVanish", "oMath", "rPrChange",
+    ]
+    rank = order.index(name)
+    for index, child in enumerate(run_properties):
+        child_name = child.tag.rsplit("}", 1)[-1]
+        if child_name in order and order.index(child_name) > rank:
+            run_properties.insert(index, prop)
+            return prop
+    run_properties.append(prop)
+    return prop
+
+
+def _set_text_font(element, family="Times New Roman", point_size=9):
+    for node in element.xpath(".//w:t", namespaces=N):
+        run = node.getparent()
+        run_properties = run.find(Q("rPr"))
+        if run_properties is None:
+            run_properties = E.Element(Q("rPr"))
+            run.insert(0, run_properties)
+        fonts = _ensure_rpr_property(run_properties, "rFonts")
+        for attribute in ("ascii", "hAnsi", "eastAsia", "cs"):
+            fonts.set(Q(attribute), family)
+        for attribute in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
+            fonts.attrib.pop(Q(attribute), None)
+        half_points = str(point_size * 2)
+        _ensure_rpr_property(run_properties, "sz").set(Q("val"), half_points)
+        _ensure_rpr_property(run_properties, "szCs").set(Q("val"), half_points)
+
+
+def _format_table_section(table, heading, last_row_label):
+    rows = table.xpath("./w:tr", namespaces=N)
+    first = rows.index(_row_with_label(table, heading))
+    last = rows.index(_row_with_label(table, last_row_label))
+    if last < first:
+        raise ValueError("Updated Word template has an unexpected Ventilator Information section")
+    for row in rows[first:last + 1]:
+        _set_text_font(row)
 
 
 def _read_excel_rows(file_bytes):
@@ -212,35 +379,131 @@ def generate(data):
                 raw = source.read(item.filename)
                 if item.filename == "word/document.xml":
                     root = E.fromstring(raw)
-                    paragraphs = root.xpath("//w:p", namespaces=N)
-                    for index, field in PARAGRAPH_FIELDS.items():
-                        nodes = text_nodes(paragraphs[index])
-                        old = "".join(node.text or "" for node in nodes).strip()
-                        expected = "abc" if index in (206, 211) else (": abc" if index == 325 else FIELDS[field])
-                        if old != expected:
-                            raise ValueError(f"Template mapping mismatch at paragraph {index}: {old}")
-                        prefix = ": " if index == 325 else ""
-                        suffix = " " if index == 44 else ""
-                        put(nodes, prefix + values[field] + suffix)
-
                     tables = root.xpath("//w:tbl", namespaces=N)
-                    for table_index, row_index, cell_index, field in CELL_FIELDS:
-                        try:
-                            cell = tables[table_index].xpath("./w:tr", namespaces=N)[row_index].xpath("./w:tc", namespaces=N)[cell_index]
-                        except IndexError as exc:
-                            raise ValueError(f"Template cell mapping no longer matches: {field}") from exc
-                        _write_cell(cell, values[field])
+                    asset_table = _table_with_header(tables, "Asset number", "Equipment Description")
+                    manual_table = _table_with_header(tables, "Manufacturers Document Number", "Document Description")
+                    recommendation_table = _table_with_header(
+                        tables, "Item #", "Manufacturer Recommended Maintenance Description"
+                    )
+                    annex_a_table = _table_with_header(tables, "Device Unique ID No.", "PM Registration Form ID")
+                    component_history_table = _table_with_header(tables, "Sr No", "Part Number", "Remark")
+                    checkout_table = _table_with_labels(
+                        tables, "Perform setup and power-on sequence", "Perform circuit calibration test"
+                    )
+                    component_form_table = _table_with_labels(
+                        tables, "Reason for component replacement", "Component information", "Removed components"
+                    )
+                    performance_table = _table_with_labels(
+                        tables, "Did the performance verification pass?", "Software version number"
+                    )
+                    version_table = _table_with_header(tables, "Document ID", "Description of Change(s)")
 
-                    for field, paragraph_indexes in CHOICES.items():
+                    mapped_cells = [
+                        (asset_table, asset_table.xpath("./w:tr", namespaces=N)[1], 0, "Asset number"),
+                        (asset_table, asset_table.xpath("./w:tr", namespaces=N)[1], 1, "Equipment Description"),
+                        (manual_table, manual_table.xpath("./w:tr", namespaces=N)[1], 0, "Service Manual ER Number"),
+                        (manual_table, manual_table.xpath("./w:tr", namespaces=N)[1], 1, "Document Description"),
+                        (recommendation_table, _row_with_first_cell(recommendation_table, "1."), 1,
+                         "Manufacturer Recommended Maintenance Description 1 – 4 Year PM"),
+                        (recommendation_table, _row_with_first_cell(recommendation_table, "2."), 1,
+                         "Manufacturer Recommended Maintenance Description 2 – 8 Year PM"),
+                        (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 0, "Asset number"),
+                        (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 3, "Device Model"),
+                        (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 4, "Device Serial no."),
+                        (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 5, "PM Registration Form ID"),
+                        (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 6, "Date of Service"),
+                        (component_history_table, _row_with_first_cell(component_history_table, "1"), 3,
+                         "Component Replaced 1 Part Number"),
+                        (component_history_table, _row_with_first_cell(component_history_table, "1"), 4,
+                         "Date of Service"),
+                        (component_history_table, _row_with_first_cell(component_history_table, "2"), 3,
+                         "Component Replaced 2 Part Number"),
+                        (component_history_table, _row_with_first_cell(component_history_table, "2"), 4,
+                         "Date of Service"),
+                        (version_table, version_table.xpath("./w:tr", namespaces=N)[1], 0, "Record ID"),
+                        (version_table, version_table.xpath("./w:tr", namespaces=N)[1], 1, "Record Version"),
+                    ]
+
+                    for field, label, cell_index in [
+                        ("Device Model", "Model number", 1),
+                        ("Device Serial no.", "Serial number", 1),
+                        ("Internal battery serial Number", "Internal battery serial number", 3),
+                        ("Detachable battery serial Number", "Detachable battery serial number", 3),
+                        ("Software version:", "Software version number", 1),
+                        ("Operational hours – Blower Hours", "Operational hours - total blower hours", 3),
+                        ("Hardware version:", "Hardware version number", 1),
+                        ("Operational hours – Patient Hours", "Operational hours - total patient hours", 3),
+                    ]:
+                        mapped_cells.append((checkout_table, _row_with_label(checkout_table, label), cell_index, field))
+                        mapped_cells.append((performance_table, _row_with_label(performance_table, label), cell_index, field))
+
+                    for table, row, cell_index, field in mapped_cells:
+                        target_cell = _cell(row, cell_index, field)
+                        _write_cell(target_cell, values[field])
+                        if field == "Date of Service":
+                            _set_text_font(target_cell)
+
+                    for table in (checkout_table, component_form_table):
+                        date_row = _row_with_label(table, "Date")
+                        date_cell = _cell(date_row, 1, "Date of Service")
+                        _write_cell(date_cell, values["Date of Service"])
+                        _set_text_font(date_cell)
+
+                    performance_date_row = _row_with_label(performance_table, "Date")
+                    performance_date_cell = _cell(performance_date_row, 0, "Date of Service")
+                    service_date = values["Date of Service"]
+                    _replace_cell_after(
+                        performance_date_cell, "Date:", (" " + service_date) if service_date else ""
+                    )
+                    _set_text_font(performance_date_cell)
+
+                    particulate_row = _row_with_first_cell(component_history_table, "1")
+                    _write_cell(_cell(particulate_row, 5, "Particulate filter Remark"), "")
+                    annex_e_remark = _paragraph_after_heading(
+                        root, "Annexure E: Test Report Generated from SD&T Tool", "Remark:"
+                    )
+                    attachment_remark = values["Attachment Remark:"]
+                    _replace_after(annex_e_remark, "Remark:", (" " + attachment_remark) if attachment_remark else "")
+                    _format_table_section(checkout_table, "Ventilator information", "Hardware version number")
+                    _format_table_section(performance_table, "Ventilator Information", "Hardware version number")
+                    _set_text_font(annex_e_remark)
+
+                    serial_row = _row_with_prefix(component_form_table, "Serial number")
+                    _replace_cell_after(
+                        _cell(serial_row, 0, "Device Serial no."), "Serial number:", values["Device Serial no."]
+                    )
+
+                    reason_label_row = _row_with_label(component_form_table, "Reason for component replacement")
+                    component_rows = component_form_table.xpath("./w:tr", namespaces=N)
+                    reason_index = component_rows.index(reason_label_row)
+                    if reason_index + 1 >= len(component_rows):
+                        raise ValueError("Updated Word template is missing the component reason field")
+                    _write_cell(_cell(component_rows[reason_index + 1], 0, "Reason for component replacement"),
+                                values["Reason for component replacement"])
+
+                    for field, label in CHOICE_LABELS.items():
                         selected = str(data.get(field, "")).strip().upper()
                         if selected and selected not in OPTIONS[field]:
                             raise ValueError("Invalid result for " + field)
-                        for index, option in zip(paragraph_indexes, OPTIONS[field]):
-                            if selected == option:
-                                for node in text_nodes(paragraphs[index]):
-                                    run_properties = node.getparent().find(Q("rPr"))
-                                    underline = E.SubElement(run_properties, Q("u"))
-                                    underline.set(Q("val"), "single")
+                        if not selected:
+                            continue
+                        row = _row_with_label(checkout_table, label)
+                        matching_cells = [
+                            cell for cell in row.xpath("./w:tc", namespaces=N)[1:]
+                            if "".join(cell.xpath(".//w:t/text()", namespaces=N)).strip().upper() == selected
+                        ]
+                        if not matching_cells:
+                            raise ValueError("Updated Word template is missing the " + selected + " option for " + field)
+                        for node in text_nodes(matching_cells[0]):
+                            run = node.getparent()
+                            run_properties = run.find(Q("rPr"))
+                            if run_properties is None:
+                                run_properties = E.Element(Q("rPr"))
+                                run.insert(0, run_properties)
+                            underline = run_properties.find(Q("u"))
+                            if underline is None:
+                                underline = E.SubElement(run_properties, Q("u"))
+                            underline.set(Q("val"), "single")
 
                     for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
                         highlight.getparent().remove(highlight)
@@ -249,17 +512,9 @@ def generate(data):
                 elif item.filename in ("word/footer1.xml", "word/footer2.xml", "word/footer4.xml"):
                     root = E.fromstring(raw)
                     paragraphs = root.xpath("//w:p", namespaces=N)
-                    nodes = text_nodes(paragraphs[0])
-                    id_nodes = [node for node in nodes if node.text in ("2258", "332")]
-                    if "".join(node.text or "" for node in id_nodes) != FIELDS["Record ID"]:
-                        raise ValueError("Footer Record ID mapping no longer matches")
-                    put(id_nodes, values["Record ID"])
-                    for node in nodes:
-                        if (node.text or "").strip() == FIELDS["Record Version"]:
-                            put([node], (" " if (node.text or "").startswith(" ") else "") + values["Record Version"])
-                    for node in paragraphs[1].xpath("./w:r/w:t", namespaces=N):
-                        if (node.text or "").strip() == FIELDS["Form/Template Version"]:
-                            put([node], (" " if (node.text or "").startswith(" ") else "") + values["Form/Template Version"])
+                    _replace_between(paragraphs[0], "Record ID: ", "Record Version:", values["Record ID"])
+                    _replace_after(paragraphs[0], "Record Version: ", values["Record Version"])
+                    _replace_after(paragraphs[1], "Version: ", values["Form/Template Version"])
                     for highlight in root.xpath("//w:highlight[@w:val='yellow']", namespaces=N):
                         highlight.getparent().remove(highlight)
                     raw = serialize(root)

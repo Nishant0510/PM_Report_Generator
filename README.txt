@@ -40,9 +40,10 @@ Attachment Remark:
 Enter identifiers and versions as text in Excel when leading zeros matter.
 Optional service fields may be left blank. Checkout results are optional and
 must only be entered when verified; the generator does not select them by default.
-Reference Service Manual Details: and Activity Performed: are included as exact
-input columns, but the current Word template has no matching labeled fields, so
-those two values are not inserted into generated documents.
+Date of Service is copied to all service-date fields throughout the generated
+report, including component history and technician date lines, in 9 pt Times New Roman.
+Reference Service Manual Details: and Activity Performed: are input-only columns
+and are not inserted into generated documents.
 
 Generated Word filenames follow this pattern:
 ER<Record ID>_V<Record Version>_<Asset number>_PM Report_<Device Model>.docx

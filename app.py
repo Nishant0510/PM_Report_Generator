@@ -18,9 +18,8 @@ single_tab, bulk_tab = st.tabs(["Single device", "Bulk Excel"])
 with single_tab:
     st.subheader("Device and document information")
     st.info(
-        "Reference Service Manual Details: and Activity Performed: are editable inputs, "
-        "but the current Word template has no matching labeled fields, so they are not "
-        "inserted into generated documents yet."
+        "Reference Service Manual Details: and Activity Performed: are input-only fields "
+        "and are not inserted into generated documents."
     )
     values = {}
     columns = st.columns(2)
@@ -56,8 +55,8 @@ with bulk_tab:
     st.write(
         "Download the Excel template, add one device per row, and keep the column names "
         "unchanged. Enter identifiers and versions as text in Excel to preserve leading zeros. "
-        "Reference Service Manual Details: and Activity Performed: are accepted in the workbook "
-        "but are not written to this template because it has no matching fields."
+        "Reference Service Manual Details: and Activity Performed: are input-only columns "
+        "and are not inserted into generated documents."
     )
     template_path = Path(__file__).resolve().parent / "devices_template.xlsx"
     st.download_button(
