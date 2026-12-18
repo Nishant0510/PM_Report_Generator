@@ -208,6 +208,8 @@ with single_tab:
     columns = st.columns(2)
     for index, (field, default) in enumerate(FIELDS.items()):
         help_text = "Optional service detail" if field in OPTIONAL_FIELDS else None
+        if field == "Attachment Remark:":
+            help_text = "Enter the attachment name only. Annexure E adds Refer Attachment and the quotation marks."
         values[field] = columns[index % 2].text_input(field, default, help=help_text)
 
     if st.button("Generate Word document", type="primary"):
@@ -313,7 +315,9 @@ with guide_tab:
         """
         - **Date of Service** is copied to the service-date fields. Leave it blank only when no service date should appear.
         - **Reference Service Manual Details** and **Activity Performed** populate their matching Annexure A fields when provided.
-        - **Attachment Remark** appears in the Annexure E Remark field. The Particulate filter history remark remains blank.
+        - The two **Component Replaced** part numbers appear in both Component Replacement History and Installed components in Annexure C, in the same order. Removed components keep their template values.
+        - Both **Remark** cells in Component Replacement History always show **N/A**.
+        - **Attachment Remark** takes the attachment name only. Annexure E shows **Remark:** Refer Attachment “your attachment name”. A blank name leaves empty quotation marks.
         - Customer information is prefilled by the Word template; confirm it is correct for the report.
         - Checkout PASS/YES results are not collected by this tool; those checklist choices stay unmarked for review.
         """

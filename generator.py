@@ -174,6 +174,23 @@ def _row_with_first_cell(table, label):
     raise ValueError("Updated Word template is missing the row: " + label)
 
 
+def _installed_component_rows(table):
+    # Both groups have a Part number column. Check the group order before
+    # writing to the third cell so the removed components stay untouched.
+    groups = _row_with_first_cell(table, "Removed components")
+    rows = table.findall(Q("tr"))
+    start = rows.index(groups) + 1
+    section = rows[start:start + 3]
+    if len(section) != 3 or any(len(row.findall(Q("tc"))) != 4 for row in section):
+        raise ValueError("Annexure C needs a component header and two component rows")
+    group_names = [_normalized_text("".join(c.itertext(Q("t")))) for c in groups.findall(Q("tc"))]
+    part_header = section[0].findall(Q("tc"))[2]
+    if (group_names != ["removedcomponents", "installedcomponents"]
+            or _normalized_text("".join(part_header.itertext(Q("t")))) != "partnumber"):
+        raise ValueError("Cannot locate the Installed components part numbers in Annexure C")
+    return section[1:]
+
+
 def _paragraph_after_heading(root, heading, label):
     paragraphs = root.xpath("//w:p", namespaces=N)
     heading_text = _normalized_text(heading)
@@ -306,21 +323,64 @@ def _ensure_rpr_property(run_properties, name):
     return prop
 
 
-def _set_text_font(element, family="Times New Roman", point_size=9):
-    for node in element.xpath(".//w:t", namespaces=N):
-        run = node.getparent()
-        run_properties = run.find(Q("rPr"))
-        if run_properties is None:
-            run_properties = E.Element(Q("rPr"))
-            run.insert(0, run_properties)
+def _text_run_properties(element):
+    for run in element.xpath(".//w:r[w:t and not(w:rPr)]", namespaces=N):
+        run.insert(0, E.Element(Q("rPr")))
+    return element.xpath(".//w:r[w:t]/w:rPr", namespaces=N)
+
+
+def _set_font_size(run_properties, point_size):
+    half_points = str(point_size * 2)
+    for key in ("sz", "szCs"):
+        _ensure_rpr_property(run_properties, key).set(Q("val"), half_points)
+
+
+def _write_component_value(cell, value):
+    _write_cell(cell, value)
+    for props in _text_run_properties(cell):
+        _set_font_size(props, 9)
+
+
+def _set_text_font(element, family="Times New Roman", point_size=9, *, body_font=False):
+    properties = _text_run_properties(element)
+    if body_font:
+        # Empty date cells use the paragraph mark when a user types in Word.
+        properties.extend(element.xpath("./w:p/w:pPr/w:rPr", namespaces=N))
+    for run_properties in properties:
         fonts = _ensure_rpr_property(run_properties, "rFonts")
         for attribute in ("ascii", "hAnsi", "eastAsia", "cs"):
             fonts.set(Q(attribute), family)
         for attribute in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):
             fonts.attrib.pop(Q(attribute), None)
-        half_points = str(point_size * 2)
-        _ensure_rpr_property(run_properties, "sz").set(Q("val"), half_points)
-        _ensure_rpr_property(run_properties, "szCs").set(Q("val"), half_points)
+        if body_font:
+            fonts.set(Q("asciiTheme"), "minorHAnsi")
+            fonts.set(Q("hAnsiTheme"), "minorHAnsi")
+        _set_font_size(run_properties, point_size)
+
+
+def _set_date_font(cell):
+    # The template's Latin body font is Calibri. Keep the Word theme binding.
+    _set_text_font(cell, "Calibri", 11, body_font=True)
+
+
+def _write_attachment_remark(root, value):
+    paragraph = _paragraph_after_heading(
+        root, "Annexure E: Test Report Generated from SD&T Tool", "Remark:"
+    )
+    # Accept a filename or an existing reference copied from a report.
+    name = re.sub(r"^Refer\s+Attachment\b\s*", "", value, flags=re.IGNORECASE)
+    if len(name) >= 2 and (name[0], name[-1]) in (('"', '"'), ("“", "”")):
+        name = name[1:-1].strip()
+
+    _replace_after(paragraph, "Remark:", "")
+    label_runs = paragraph.xpath(".//w:r[w:t[string-length() > 0]]", namespaces=N)
+    reference = E.SubElement(paragraph, Q("r"))
+    put([E.SubElement(reference, Q("t"))], f' Refer Attachment “{name}”')
+    _set_text_font(paragraph)
+    for run in [*label_runs, reference]:
+        props = run.find(Q("rPr"))
+        for key in ("b", "bCs"):
+            _ensure_rpr_property(props, key).set(Q("val"), "0" if run is reference else "1")
 
 
 def _format_table_section(table, heading, last_row_label):
@@ -424,17 +484,19 @@ def generate(data):
                         (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 4, "Device Serial no."),
                         (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 5, "PM Registration Form ID"),
                         (annex_a_table, annex_a_table.xpath("./w:tr", namespaces=N)[1], 6, "Date of Service"),
-                        (component_history_table, _row_with_first_cell(component_history_table, "1"), 3,
-                         "Component Replaced 1 Part Number"),
-                        (component_history_table, _row_with_first_cell(component_history_table, "1"), 4,
-                         "Date of Service"),
-                        (component_history_table, _row_with_first_cell(component_history_table, "2"), 3,
-                         "Component Replaced 2 Part Number"),
-                        (component_history_table, _row_with_first_cell(component_history_table, "2"), 4,
-                         "Date of Service"),
                         (version_table, version_table.xpath("./w:tr", namespaces=N)[1], 0, "Record ID"),
                         (version_table, version_table.xpath("./w:tr", namespaces=N)[1], 1, "Record Version"),
                     ]
+
+                    for number, installed_row in enumerate(_installed_component_rows(component_form_table), start=1):
+                        history_row = _row_with_first_cell(component_history_table, str(number))
+                        part_field = f"Component Replaced {number} Part Number"
+                        mapped_cells.extend([
+                            (component_history_table, history_row, 3, part_field),
+                            (component_history_table, history_row, 4, "Date of Service"),
+                        ])
+                        _write_cell(_cell(history_row, 5, "Component history remark"), "N/A")
+                        _write_component_value(_cell(installed_row, 2, part_field), values[part_field])
 
                     for field, label, cell_index in [
                         ("Device Model", "Model number", 1),
@@ -453,7 +515,7 @@ def generate(data):
                         target_cell = _cell(row, cell_index, field)
                         _write_cell(target_cell, values[field])
                         if field == "Date of Service":
-                            _set_text_font(target_cell)
+                            _set_date_font(target_cell)
 
                     for field in ("Reference Service Manual Details:", "Activity Performed:"):
                         paragraph = _paragraph_with_label(root, field)
@@ -464,7 +526,7 @@ def generate(data):
                         date_row = _row_with_label(table, "Date")
                         date_cell = _cell(date_row, 1, "Date of Service")
                         _write_cell(date_cell, values["Date of Service"])
-                        _set_text_font(date_cell)
+                        _set_date_font(date_cell)
 
                     performance_date_row = _row_with_label(performance_table, "Date")
                     performance_date_cell = _cell(performance_date_row, 0, "Date of Service")
@@ -472,18 +534,11 @@ def generate(data):
                     _replace_cell_after(
                         performance_date_cell, "Date:", (" " + service_date) if service_date else ""
                     )
-                    _set_text_font(performance_date_cell)
+                    _set_date_font(performance_date_cell)
 
-                    particulate_row = _row_with_first_cell(component_history_table, "1")
-                    _write_cell(_cell(particulate_row, 5, "Particulate filter Remark"), "")
-                    annex_e_remark = _paragraph_after_heading(
-                        root, "Annexure E: Test Report Generated from SD&T Tool", "Remark:"
-                    )
-                    attachment_remark = values["Attachment Remark:"]
-                    _replace_after(annex_e_remark, "Remark:", (" " + attachment_remark) if attachment_remark else "")
+                    _write_attachment_remark(root, values["Attachment Remark:"])
                     _format_table_section(checkout_table, "Ventilator information", "Hardware version number")
                     _format_table_section(performance_table, "Ventilator Information", "Hardware version number")
-                    _set_text_font(annex_e_remark)
 
                     serial_row = _row_with_prefix(component_form_table, "Serial number")
                     _replace_cell_after(
@@ -495,8 +550,10 @@ def generate(data):
                     reason_index = component_rows.index(reason_label_row)
                     if reason_index + 1 >= len(component_rows):
                         raise ValueError("Updated Word template is missing the component reason field")
-                    _write_cell(_cell(component_rows[reason_index + 1], 0, "Reason for component replacement"),
-                                values["Reason for component replacement"])
+                    reason_field = "Reason for component replacement"
+                    _write_component_value(
+                        _cell(component_rows[reason_index + 1], 0, reason_field), values[reason_field]
+                    )
 
                     for field, label in CHOICE_LABELS.items():
                         selected = str(data.get(field, "")).strip().upper()

@@ -42,9 +42,15 @@ Enter identifiers and versions as text in Excel when leading zeros matter.
 Optional service fields may be left blank. Checkout results are not collected by
 the tool and remain blank in generated reports.
 Date of Service is copied to all service-date fields throughout the generated
-report, including component history and technician date lines, in 9 pt Times New Roman.
+report, including component history and technician date lines, in 11 pt Calibri (Body).
 Reference Service Manual Details: and Activity Performed: populate their matching
 fields in Annexure A when provided.
+The two replacement part numbers populate Component Replacement History and
+Installed components in Annexure C in the same order. Both history remarks
+always show N/A. Annexure C uses 9 pt for installed part numbers and the
+replacement reason. Removed components keep their template values.
+Enter just the attachment name in Attachment Remark. Annexure E displays
+Remark: Refer Attachment “name” and keeps the empty quotes if no name is supplied.
 
 Generated Word filenames follow this pattern:
 ER<Record ID>_V<Record Version>_<Asset number>_PM Report_<Device Model>.docx
